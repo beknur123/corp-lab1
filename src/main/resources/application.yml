@@ -1,15 +1,31 @@
+server:
+  port: ${PORT:8080}
+
 spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/css
-    username: css
-    password: css
   jpa:
     hibernate:
       ddl-auto: validate
     open-in-view: false
-    show-sql: true
   flyway:
     enabled: true
     locations: classpath:db/migration
-    baseline-on-migrate: false
-    out-of-order: false
+  profiles:
+    default: dev
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      show-details: never
+
+app:
+  downstream:
+    base-url: http://localhost:9090
+    timeout: 2s
+
+logging:
+  pattern:
+    level: "%5p correlationId=%X{correlationId:-}"
