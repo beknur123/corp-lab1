@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orders Service — Auth Console</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 760px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      line-height: 1.45;
+    }
+    .card {
+      border: 1px solid #d0d7de;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .hidden {
+      display: none;
+    }
+    .row {
+      margin-bottom: 0.75rem;
+    }
+    label {
+      display: inline-block;
+      min-width: 110px;
+      font-weight: bold;
+    }
+    input[type="text"],
+    input[type="password"] {
+      padding: 0.4rem 0.6rem;
+      border: 1px solid #8c959f;
+      border-radius: 4px;
+    }
+    button {
+      padding: 0.45rem 0.9rem;
+      margin-right: 0.5rem;
+      cursor: pointer;
+    }
+    pre {
+      background: #f6f8fa;
+      border: 1px solid #d8dee4;
+      border-radius: 6px;
+      padding: 0.85rem;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .badge {
+      font-size: 0.85rem;
+      color: #57606a;
+    }
+  </style>
+</head>
+<body>
+  <h1>Orders Service <span class="badge">(Auth Console)</span></h1>
+
+  <div class="card">
+    <p><strong>Roles:</strong> Junior role (<code>AGENT</code>) and Senior role (<code>LEAD</code>).</p>
+    <p><strong>Dev-only credentials:</strong> <code>agent</code> / <code>agent-dev</code> (junior) and <code>lead</code> / <code>lead-dev</code> (senior).</p>
+  </div>
+
+  <div id="login-section" class="card">
+    <h2>Sign in</h2>
+    <form id="login-form">
+      <div class="row">
+        <label for="username">Username:</label>
+        <input type="text" id="username" name="username" required />
+      </div>
+      <div class="row">
+        <label for="password">Password:</label>
+        <input type="password" id="password" name="password" required />
+      </div>
+      <button type="submit">Log in</button>
+    </form>
+  </div>
+
+  <div id="session-section" class="card hidden">
+    <h2>Active session</h2>
+    <p id="session-details"></p>
+    <button id="logout-btn" type="button">Log out</button>
+  </div>
+
+  <div class="card">
+    <h2>API actions</h2>
+    <div class="row">
+      <label for="resource-id">Order ID:</label>
+      <input type="text" id="resource-id" placeholder="00000000-0000-0000-0000-000000000001" size="40" />
+    </div>
+    <button id="allowed-btn" type="button">GET Order (allowed)</button>
+    <button id="locked-btn" type="button">POST Close Order (senior only)</button>
+  </div>
+
+  <div class="card">
+    <h2>Response</h2>
+    <pre id="result-box">Waiting for action...</pre>
+  </div>
+
+  <script>
+    let accessToken = null;
+
+    function nextCorrelationId() {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return window.crypto.randomUUID();
+      }
+      return "corr-" + Date.now() + "-" + Math.random().toString(16).slice(2, 8);
+    }
+
+    function renderResponse(status, payload) {
+      const box = document.getElementById("result-box");
+      if (payload && typeof payload === "object" && ("code" in payload || "message" in payload || "correlationId" in payload)) {
+        const cleanError = {
+          status: status,
+          code: payload.code,
+          message: payload.message,
+          correlationId: payload.correlationId
+        };
+        box.textContent = JSON.stringify(cleanError, null, 2);
+        return;
+      }
+      box.textContent = "HTTP " + status + "\n" + JSON.stringify(payload, null, 2);
+    }
+
+    function updateSessionUi(loggedIn, text = "") {
+      document.getElementById("login-section").classList.toggle("hidden", loggedIn);
+      document.getElementById("session-section").classList.toggle("hidden", !loggedIn);
+      document.getElementById("session-details").textContent = text;
+    }
+
+    document.getElementById("login-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+      const corrId = nextCorrelationId();
+
+      const loginRes = await fetch("/api/v1/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Correlation-Id": corrId
+        },
+        body: JSON.stringify({ username, password })
+      });
+
+      let loginData;
+      try {
+        loginData = await loginRes.json();
+      } catch {
+        loginData = { code: "UNAUTHENTICATED", message: "bad username or password", correlationId: corrId };
+      }
+
+      if (!loginRes.ok) {
+        accessToken = null;
+        updateSessionUi(false, "");
+        renderResponse(loginRes.status, loginData);
+        return;
+      }
+
+      accessToken = loginData.accessToken;
+      document.getElementById("password").value = "";
+
+      const meRes = await fetch("/api/me", {
+        method: "GET",
+        headers: {
+          "Authorization": "Bearer " + accessToken,
+          "X-Correlation-Id": nextCorrelationId()
+        }
+      });
+
+      const meData = await meRes.json();
+      const rolesList = (meData.authorities || [])
+        .map((item) => (typeof item === "string" ? item : item.authority))
+        .join(", ");
+
+      updateSessionUi(
+        true,
+        `Signed in as: ${meData.username} | Role/Authorities: ${rolesList} | Token lifetime: ${loginData.expiresIn}s (15 min)`
+      );
+
+      renderResponse(loginRes.status, {
+        tokenType: loginData.tokenType,
+        expiresIn: loginData.expiresIn,
+        username: meData.username,
+        authorities: meData.authorities
+      });
+    });
+
+    document.getElementById("logout-btn").addEventListener("click", () => {
+      accessToken = null;
+      updateSessionUi(false, "");
+      renderResponse(200, { status: "signed out", tokenCleared: true });
+    });
+
+    async function invokeEndpoint(path, method) {
+      const headers = {
+        "X-Correlation-Id": nextCorrelationId()
+      };
+      if (accessToken) {
+        headers["Authorization"] = "Bearer " + accessToken;
+      }
+
+      const res = await fetch(path, { method, headers });
+      let data;
+      try {
+        data = await res.json();
+      } catch {
+        data = {};
+      }
+      renderResponse(res.status, data);
+    }
+
+    document.getElementById("allowed-btn").addEventListener("click", () => {
+      const id = encodeURIComponent(document.getElementById("resource-id").value.trim());
+      invokeEndpoint(`/api/v1/orders/${id}`, "GET");
+    });
+
+    document.getElementById("locked-btn").addEventListener("click", () => {
+      const id = encodeURIComponent(document.getElementById("resource-id").value.trim());
+      invokeEndpoint(`/api/v1/orders/${id}/close`, "POST");
+    });
+  </script>
+</body>
+</html>

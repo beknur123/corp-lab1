@@ -1,0 +1,14 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/css
+    username: css
+    password: css
+
+app:
+  jwt:
+    secret: dev-secret-key-at-least-32-chars-long-123456
+  dev-users:
+    agent-username: ${DEV_AGENT_USER:agent}
+    agent-password: ${DEV_AGENT_PASSWORD:agent-dev}
+    lead-username: ${DEV_LEAD_USER:lead}
+    lead-password: ${DEV_LEAD_PASSWORD:lead-dev}
