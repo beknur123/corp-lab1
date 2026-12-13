@@ -1,0 +1,17 @@
+HELP.md
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+.idea/
+*.iws
+*.iml
+*.ipr
+.vscode/
+!**/src/main/**/.vscode/
+!**/src/test/**/.vscode/
+
+.DS_Store
+*.log
+*.class

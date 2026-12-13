@@ -1,0 +1,31 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  profiles:
+    default: dev
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      show-details: never
+
+app:
+  downstream:
+    base-url: http://localhost:9090
+    timeout: 2s
+
+logging:
+  pattern:
+    level: "%5p correlationId=%X{correlationId:-}"
