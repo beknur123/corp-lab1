@@ -5,6 +5,7 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import dto.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -156,11 +157,19 @@ public class SecurityConfig {
     }
 
     private String resolveCorrelationId(HttpServletRequest request) {
-        String header = request.getHeader("X-Correlation-Id");
-        if (header == null || header.isBlank()) {
-            return UUID.randomUUID().toString();
+        Object attr = request.getAttribute("correlationId");
+        if (attr instanceof String s && !s.isBlank()) {
+            return s;
         }
-        return header;
+        String mdc = MDC.get("correlationId");
+        if (mdc != null && !mdc.isBlank()) {
+            return mdc;
+        }
+        String header = request.getHeader("X-Correlation-Id");
+        if (header != null && !header.isBlank()) {
+            return header.trim();
+        }
+        return UUID.randomUUID().toString();
     }
 
     private void writeError(HttpServletResponse response,

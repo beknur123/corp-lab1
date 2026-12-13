@@ -5,6 +5,7 @@ import dto.LoginRequest;
 import dto.TokenResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -43,11 +44,24 @@ public class AuthController {
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ErrorResponse> handleBadCredentials(AuthenticationException ex,
                                                               HttpServletRequest request) {
-        String correlationId = request.getHeader("X-Correlation-Id");
-        if (correlationId == null || correlationId.isBlank()) {
-            correlationId = UUID.randomUUID().toString();
-        }
+        String correlationId = resolveCorrelationId(request);
         ErrorResponse body = new ErrorResponse("UNAUTHENTICATED", "bad username or password", correlationId);
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(body);
+    }
+
+    private String resolveCorrelationId(HttpServletRequest request) {
+        Object attr = request.getAttribute("correlationId");
+        if (attr instanceof String s && !s.isBlank()) {
+            return s;
+        }
+        String mdc = MDC.get("correlationId");
+        if (mdc != null && !mdc.isBlank()) {
+            return mdc;
+        }
+        String header = request.getHeader("X-Correlation-Id");
+        if (header != null && !header.isBlank()) {
+            return header.trim();
+        }
+        return UUID.randomUUID().toString();
     }
 }

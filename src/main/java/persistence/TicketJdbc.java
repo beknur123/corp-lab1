@@ -1,7 +1,11 @@
 package persistence;
 
+import dto.TicketResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -25,5 +29,31 @@ public class TicketJdbc {
             Integer.class,
             businessKey);
         return n == null ? 0 : n;
+    }
+
+    public Optional<TicketResponse> findById(UUID id) {
+        List<TicketResponse> rows = jdbc.query(
+            """
+            SELECT id, business_key, status, title
+            FROM ticket
+            WHERE id = ?
+            """,
+            (rs, rowNum) -> new TicketResponse(
+                rs.getObject("id", UUID.class),
+                rs.getString("business_key"),
+                rs.getString("status"),
+                rs.getString("title")
+            ),
+            id
+        );
+        return rows.stream().findFirst();
+    }
+
+    public int updateStatus(UUID id, String status) {
+        return jdbc.update("""
+            UPDATE ticket
+            SET status = ?
+            WHERE id = ?
+            """, status, id);
     }
 }
