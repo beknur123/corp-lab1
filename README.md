@@ -1,53 +1,42 @@
-# Corporate Programming Lab (Spring Boot & Flyway)
+# Corporate Support Service (`corp-lab1`)
 
+REST API и веб-интерфейс для управления заявками (`tickets` / `orders`) с ролевой моделью доступа, сквозной трассировкой запросов и интеграцией с внешним сервисом.
 
----
+**Production URL:** `https://corp-lab1.onrender.com`
 
-## 🏗 Архитектура проекта
-Проект спроектирован по принципам модульности и разделения ответственности (Separation of Concerns):
-* **`domain`** — чистая бизнес-логика приложения, доменные модели, перечисления (enums) и кастомные бизнес-исключения (`DuplicateTicket`). Не зависит от внешних фреймворков и баз данных.
-* **`persistence`** — слой доступа к данным (`TicketJdbc`, `TicketEntity`), отвечающий за выполнение прямых SQL-запросов и взаимодействие с СУБД.
-* **`config` / Сервисный слой** — бизнес-сервисы (`OrderService`), управляющие транзакциями (`@Transactional`) и бизнес-правилами приложения.
+## Стек технологий
+* Java 21, Spring Boot 3.2.5
+* Spring Security (JWT, алгоритм HS256)
+* PostgreSQL 16, Spring Data JPA, Flyway
+* Docker, Render (Cloud Hosting)
+* GitHub Actions (CI/CD)
 
----
+## Роли и права доступа
+* **`AGENT`** — просмотр списка и деталей заявок, создание новых заявок.
+* **`LEAD`** — все права `AGENT`, а также закрытие заявок (`POST /api/v1/orders/{id}/close`).
 
-## 🛠 Технологический стек
-* **Java 17**
-* **Spring Boot 3.2.5** (`spring-boot-starter-jdbc`, `spring-boot-starter-test`)
-* **PostgreSQL** (Реляционная база данных)
-* **Flyway 10.10.0** (`flyway-core`, `flyway-database-postgresql` для управления миграциями)
-* **Maven** (Система сборки проекта)
+## Трассировка запросов (`X-Correlation-Id`)
+Каждый входящий HTTP-запрос обрабатывается фильтром `CorrelationFilter`:
+* Если клиент передал заголовок `X-Correlation-Id`, сервер использует его значение.
+* Если заголовок отсутствует, генерируется новый UUID.
+* Идентификатор добавляется в MDC логов (`correlationId=...`), передаётся во внешний downstream-сервис и возвращается клиенту в заголовке ответа `X-Correlation-Id`.
 
----
+## Основные эндпоинты
+* `POST /api/v1/auth/login` — получение JWT-токена
+* `GET /api/v1/orders` — получение списка заявок (`AGENT`, `LEAD`)
+* `GET /api/v1/orders/{id}` — получение заявки по UUID (`AGENT`, `LEAD`)
+* `POST /api/v1/orders` — создание новой заявки (`AGENT`, `LEAD`)
+* `POST /api/v1/orders/{id}/close` — закрытие заявки (`LEAD`)
 
-## Миграции базы данных (Flyway)
-Управление схемой базы данных полностью перенесено с Hibernate (`ddl-auto`) на версионируемые SQL-скрипты Flyway, расположенные в директории:
-`src/main/resources/db/migration/`
+## Коды ответов и ошибок
 
-* **`V1__create_ticket.sql`** — создает таблицу `ticket` со следующей структурой:
-  * `id` (UUID, Primary Key)
-  * `business_key` (TEXT, NOT NULL, UNIQUE) — уникальный бизнес-ключ заявки.
-  * `status` (TEXT, NOT NULL) — статус заявки с ограничением `CHECK` (`OPEN`, `ASSIGNED`, `CLOSED`).
-  * `title` (TEXT, NOT NULL) — название или описание заявки.
-
----
-
-## Конфигурация (`application.yml`)
-Основные настройки подключения к базе данных и интеграции с Flyway:
-
-```yaml
-spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/css
-    username: css
-    password: css
-  jpa:
-    hibernate:
-      ddl-auto: validate  
-    open-in-view: false
-    show-sql: true
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
-    baseline-on-migrate: false
-    out-of-order: false
+| HTTP-статус | Код ошибки | Описание |
+| :--- | :--- | :--- |
+| `400` | `VALIDATION` | Ошибка валидации входных данных, невалидный JSON или некорректный UUID |
+| `401` | — | Отсутствует или недействителен Bearer JWT-токен |
+| `403` | — | Недостаточно прав (`AGENT` / `LEAD`) для выполнения операции |
+| `404` | `NOT_FOUND` | Заявка с указанным ID не найдена или запрошен несуществующий путь |
+| `409` | `DUPLICATE` | Заявка с таким `businessKey` уже существует |
+| `422` | `DOWNSTREAM_REJECTED` | Внешний сервис отклонил запрос (`4xx`) |
+| `503` | `DOWNSTREAM` | Внешний сервис недоступен или вернул ошибку сервера (`5xx`) |
+| `500` | `INTERNAL` | Внутренняя непредвиденная ошибка сервера |
